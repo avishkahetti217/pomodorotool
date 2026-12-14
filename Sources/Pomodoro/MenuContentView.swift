@@ -22,6 +22,9 @@ struct MenuContentView: View {
             header
             dial
             cycleDots
+            if timer.phase == .focus {
+                intentionField
+            }
             if let tip = timer.visibleBreakTip {
                 breakIdea(tip)
             }
@@ -132,6 +135,33 @@ struct MenuContentView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(timer.phase.color.opacity(0.1)))
+    }
+
+    /// What this focus session is for. Click to set or change it.
+    private var intentionField: some View {
+        Button {
+            AppState.shared.intention.ask(startAfter: false)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "target")
+                    .foregroundStyle(Phase.focus.color)
+                Text(timer.hasIntention ? timer.intention : "Set an intention for this session…")
+                    .foregroundStyle(timer.hasIntention ? Color.primary : Color.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "pencil")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Phase.focus.color.opacity(0.08)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("What will you get done by the end of this session?")
     }
 
     private var commitmentRow: some View {

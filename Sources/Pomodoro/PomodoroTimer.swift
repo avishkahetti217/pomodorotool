@@ -51,8 +51,25 @@ final class PomodoroTimer: ObservableObject {
     /// True while the "break's over" alarm is ringing.
     @Published private(set) var alarmRinging = false
 
+    /// What the user means to get done in the current (or next) focus session. Cleared when it ends.
+    @Published var intention = ""
+    /// An intention the user didn't finish last time, offered as the default in the next prompt.
+    var carriedIntention: String?
+
     /// Set when the user comes back after an auto-pause; cleared once they choose what to do.
     @Published private(set) var awayReport: AwayReport?
+
+    /// Shows the intention prompt. `startAfter` starts the session once the user answers.
+    var onIntentionRequested: ((_ startAfter: Bool) -> Void)?
+
+    var hasIntention: Bool {
+        !intention.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when starting now should first ask what the session is for.
+    private var shouldAskIntention: Bool {
+        settings.askIntention && phase == .focus && state == .idle && !hasIntention
+    }
 
     /// Called after a focus session completes (used for the reward card).
     var onFocusCompleted: ((Celebration) -> Void)?
@@ -146,6 +163,8 @@ final class PomodoroTimer: ObservableObject {
             } else {
                 pause()
             }
+        } else if shouldAskIntention, let ask = onIntentionRequested {
+            ask(true)
         } else {
             start()
         }
@@ -201,6 +220,7 @@ final class PomodoroTimer: ObservableObject {
     /// Back to the first focus session of a fresh cycle.
     func resetCycle() {
         reset()
+        if phase != .focus { intention = "" }
         phase = .focus
         completedInCycle = 0
         breakTip = nil
@@ -330,8 +350,15 @@ final class PomodoroTimer: ObservableObject {
         stopTicker()
         endDate = nil
         let finished = phase
+        var sessionID: UUID?
+        var finishedIntention: String?
         if finished == .focus {
             stats.recordPomodoro(focusSeconds: totalDuration)
+            if hasIntention {
+                let text = intention.trimmingCharacters(in: .whitespacesAndNewlines)
+                finishedIntention = text
+                sessionID = stats.recordIntention(text)
+            }
         }
         advance(completed: true)
 
@@ -366,7 +393,9 @@ final class PomodoroTimer: ObservableObject {
                 nextMinutes: nextMinutes,
                 tip: visibleBreakTip,
                 dailyGoal: settings.activeDailyGoal,
-                parkedNotes: AppState.shared.notes.open.count
+                parkedNotes: AppState.shared.notes.open.count,
+                intention: finishedIntention,
+                sessionID: sessionID
             ))
         }
     }
@@ -375,6 +404,8 @@ final class PomodoroTimer: ObservableObject {
         switch phase {
         case .focus:
             if completed { completedInCycle += 1 }
+            // Skipped or finished, the intention belonged to that session.
+            intention = ""
             phase = completedInCycle >= settings.sessionsBeforeLongBreak ? .longBreak : .shortBreak
         case .shortBreak:
             phase = .focus
@@ -392,6 +423,10 @@ final class PomodoroTimer: ObservableObject {
             : settings.autoStartFocus
         if completed && autoStart {
             start()
+            // Auto-started focus: ask without holding the timer back.
+            if phase == .focus, settings.askIntention, !hasIntention {
+                onIntentionRequested?(false)
+            }
         } else {
             syncBlocker()
         }

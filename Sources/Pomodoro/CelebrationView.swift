@@ -100,7 +100,9 @@ final class CelebrationController {
             onHover: { [weak cards] in cards?.hoverChanged($0) },
             onClose: { [weak cards] in cards?.dismiss() }
         )
-        cards.show(view, autoDismissAfter: celebration.isGoalReached ? 9 : 6)
+        // Leave time to answer "got it done?" when there was an intention.
+        let seconds: TimeInterval = celebration.intention != nil ? 30 : celebration.isGoalReached ? 9 : 6
+        cards.show(view, autoDismissAfter: seconds)
     }
 }
 
@@ -142,6 +144,11 @@ struct CelebrationView: View {
                 }
             }
             .font(.caption.weight(.semibold))
+
+            if let intention = celebration.intention {
+                Divider()
+                IntentionReview(intention: intention, sessionID: celebration.sessionID, onAnswered: onClose)
+            }
 
             if celebration.parkedNotes > 0 {
                 Label("\(celebration.parkedNotes) parked \(celebration.parkedNotes == 1 ? "thought" : "thoughts") to review on your break",

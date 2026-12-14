@@ -5,6 +5,15 @@ struct DayStats: Codable, Equatable {
     var focusSeconds: Double = 0
 }
 
+/// One completed focus session and what the user set out to do in it.
+struct SessionRecord: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var date = Date()
+    var intention: String
+    /// nil until the user answers "did you get it done?".
+    var achieved: Bool?
+}
+
 struct DayEntry: Identifiable {
     let date: Date
     let stats: DayStats
@@ -18,6 +27,12 @@ final class StatsStore: ObservableObject {
     private let defaults = UserDefaults.standard
 
     @Published private(set) var days: [String: DayStats]
+    /// Completed sessions that had an intention, oldest first.
+    @Published private(set) var sessions: [SessionRecord] {
+        didSet { defaults.set(try? JSONEncoder().encode(sessions), forKey: Self.sessionsKey) }
+    }
+    private static let sessionsKey = "sessionLog"
+    private static let maxSessions = 1000
 
     private static let keyFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -35,6 +50,37 @@ final class StatsStore: ObservableObject {
         } else {
             days = [:]
         }
+        if let data = defaults.data(forKey: Self.sessionsKey),
+           let decoded = try? JSONDecoder().decode([SessionRecord].self, from: data) {
+            sessions = decoded
+        } else {
+            sessions = []
+        }
+    }
+
+    /// Logs a finished session's intention and returns its id so the outcome can be set later.
+    @discardableResult
+    func recordIntention(_ intention: String, on date: Date = Date()) -> UUID {
+        let record = SessionRecord(date: date, intention: intention)
+        sessions.append(record)
+        if sessions.count > Self.maxSessions { sessions.removeFirst(sessions.count - Self.maxSessions) }
+        return record.id
+    }
+
+    func setOutcome(_ achieved: Bool?, for id: UUID) {
+        guard let i = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[i].achieved = achieved
+    }
+
+    func deleteSession(_ id: UUID) {
+        sessions.removeAll { $0.id == id }
+    }
+
+    /// Sessions with intentions from the last `count` days, newest first.
+    func recentSessions(days count: Int) -> [SessionRecord] {
+        let cal = Calendar.current
+        guard let start = cal.date(byAdding: .day, value: -(count - 1), to: cal.startOfDay(for: Date())) else { return [] }
+        return sessions.filter { $0.date >= start }.reversed()
     }
 
     static func key(for date: Date) -> String {

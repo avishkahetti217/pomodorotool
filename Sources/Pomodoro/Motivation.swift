@@ -53,6 +53,9 @@ struct Celebration {
     let tip: String?
     var dailyGoal: Int? = nil
     var parkedNotes: Int = 0
+    /// What the user set out to do this session, and its log entry for recording the outcome.
+    var intention: String? = nil
+    var sessionID: UUID? = nil
 
     var isCycleComplete: Bool { nextPhase == .longBreak }
 

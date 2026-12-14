@@ -96,6 +96,14 @@ final class FloatingWidgetController {
                 DispatchQueue.main.async { self?.fitToContent() }
             }
             .store(in: &cancellables)
+        // The intention line shows only during focus and wraps to its text.
+        timer.$intention.removeDuplicates().map { _ in () }
+            .merge(with: timer.$phase.removeDuplicates().map { _ in () })
+            .dropFirst(2)
+            .sink { [weak self] in
+                DispatchQueue.main.async { self?.fitToContent() }
+            }
+            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.keepOnScreen() }
@@ -282,10 +290,13 @@ struct FloatingWidgetView: View {
                 controls
             }
 
-            HStack(spacing: 8) {
-                progressBar
-                if !m.isMini {
+            if !m.isMini {
+                if timer.phase == .focus {
+                    intentionLine
+                }
+                HStack(spacing: 8) {
                     cycleDots
+                    Spacer(minLength: 0)
                     if let goal = settings.activeDailyGoal {
                         goalBadge(goal)
                     }
@@ -308,6 +319,7 @@ struct FloatingWidgetView: View {
         .padding(.horizontal, m.hPadding)
         .padding(.vertical, m.vPadding)
         .frame(width: m.width)
+        .background(progressFill)
         .background(VisualEffectBackground(cornerRadius: m.corner))
         .overlay(shape.strokeBorder(Color.primary.opacity(0.1)))
         .clipShape(shape)
@@ -396,17 +408,50 @@ struct FloatingWidgetView: View {
         .font(.system(size: max(9, m.smallButton * 0.42), weight: .semibold))
     }
 
-    private var progressBar: some View {
-        GeometryReader { geo in
+    /// The whole card fills with the phase color, left to right, as the session runs.
+    private var progressFill: some View {
+        let color = timer.phase.color
+        let strength = timer.state == .paused ? 0.6 : 1.0
+        return GeometryReader { geo in
+            let width = geo.size.width * timer.progress
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.1))
-                Capsule()
-                    .fill(timer.phase.color)
-                    .frame(width: geo.size.width * timer.progress)
-                    .animation(.linear(duration: 0.25), value: timer.progress)
+                Rectangle()
+                    .fill(LinearGradient(colors: [color.opacity(0.22 * strength), color.opacity(0.42 * strength)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width)
+                // A bright leading edge, so the fill reads as progress rather than a tint.
+                if timer.progress > 0 && timer.progress < 1 {
+                    Rectangle()
+                        .fill(color.opacity(0.85 * strength))
+                        .frame(width: 2)
+                        .offset(x: max(0, width - 2))
+                }
             }
+            .animation(.linear(duration: 0.25), value: timer.progress)
         }
-        .frame(height: m.barHeight)
+        .allowsHitTesting(false)
+    }
+
+    /// What this focus session is for. Click to set or change it.
+    private var intentionLine: some View {
+        Button {
+            AppState.shared.intention.ask(startAfter: false)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Image(systemName: "target")
+                    .foregroundStyle(timer.phase.color)
+                Text(timer.hasIntention ? timer.intention : "Set an intention…")
+                    .foregroundStyle(timer.hasIntention ? Color.primary : Color.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: m.labelFont + 1, weight: .medium))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(timer.hasIntention ? "This session: \(timer.intention)\nClick to change" : "What will you get done this session?")
     }
 
     private func goalBadge(_ goal: Int) -> some View {
@@ -443,6 +488,11 @@ struct WidgetMenuItems: View {
             .disabled(timer.state == .idle)
         Button(timer.phase.isBreak ? "Skip Break" : "Skip to Break") { timer.skip() }
         Button("Reset Cycle") { timer.resetCycle() }
+        if timer.phase == .focus {
+            Button(timer.hasIntention ? "Change Intention…" : "Set Intention…") {
+                AppState.shared.intention.ask(startAfter: false)
+            }
+        }
         if timer.cycleCommitted {
             Button("End Full-Cycle Commitment") { timer.endCommitment() }
         } else {

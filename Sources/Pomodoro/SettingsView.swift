@@ -135,6 +135,8 @@ struct TimerSettingsView: View {
                 Toggle("Start the next focus session automatically", isOn: $settings.autoStartFocus)
                 Toggle("Ask before pausing a focus session", isOn: $settings.confirmPause)
                     .help("Shows a warning with the option to park the distraction as a note instead")
+                Toggle("Ask what I intend to get done before each focus session", isOn: $settings.askIntention)
+                    .help("When a session ends you're asked whether you got it done; the answers show under Statistics")
             }
 
             Section {
@@ -499,6 +501,7 @@ struct StatsView: View {
         let history = stats.history(days: 14)
         let week = history.suffix(7).reduce(0) { $0 + $1.stats.pomodoros }
 
+        ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 StatTile(title: "Today", value: "\(stats.today.pomodoros)", caption: "pomodoros")
@@ -536,6 +539,8 @@ struct StatsView: View {
             }
             .frame(height: 240)
 
+            IntentionLog()
+
             HStack {
                 Text("All-time total: \(stats.totalPomodoros) pomodoros")
                     .font(.callout)
@@ -545,6 +550,7 @@ struct StatsView: View {
             }
         }
         .padding()
+        }
         .confirmationDialog("Reset today's count?", isPresented: $confirmReset) {
             Button("Reset Today", role: .destructive) { stats.resetToday() }
         } message: {
@@ -558,6 +564,79 @@ extension StatsView {
         guard let goal = settings.activeDailyGoal else { return "pomodoros" }
         let met = history.suffix(7).filter { $0.stats.pomodoros >= goal }.count
         return "goal met \(met) of 7 days"
+    }
+}
+
+/// Recent session intentions and whether they got done.
+struct IntentionLog: View {
+    @EnvironmentObject private var stats: StatsStore
+
+    var body: some View {
+        let recent = stats.recentSessions(days: 7)
+        let answered = recent.compactMap(\.achieved)
+        let done = answered.filter { $0 }.count
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Intentions, last 7 days").font(.headline)
+                Spacer()
+                if !answered.isEmpty {
+                    Text("\(done) of \(answered.count) done")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if recent.isEmpty {
+                Text("Set an intention before a focus session (the popover, widget, or the prompt when you press Start). They show up here with whether you got them done.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(recent) { row($0) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 180)
+            }
+        }
+    }
+
+    private func row(_ record: SessionRecord) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Menu {
+                Button("Done") { stats.setOutcome(true, for: record.id) }
+                Button("Not done") { stats.setOutcome(false, for: record.id) }
+                Button("Unanswered") { stats.setOutcome(nil, for: record.id) }
+                Divider()
+                Button("Delete", role: .destructive) { stats.deleteSession(record.id) }
+            } label: {
+                Image(systemName: icon(record.achieved))
+                    .foregroundStyle(record.achieved == true ? Phase.shortBreak.color
+                                     : record.achieved == false ? Phase.focus.color : .secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Change outcome")
+
+            Text(record.intention)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(record.date, format: .dateTime.weekday(.abbreviated).hour().minute())
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .font(.callout)
+    }
+
+    private func icon(_ achieved: Bool?) -> String {
+        switch achieved {
+        case true?: return "checkmark.circle.fill"
+        case false?: return "xmark.circle.fill"
+        case nil: return "questionmark.circle"
+        }
     }
 }
 

@@ -87,6 +87,7 @@ final class AppSettings: ObservableObject {
         static let autoFocus = "autoStartFocus"
         static let commitCycle = "commitFullCycle"
         static let confirmPause = "confirmPause"
+        static let askIntention = "askIntention"
         static let focusMode = "focusModeEnabled"
         static let focusModeBreaks = "focusModeDuringBreaks"
         static let focusOnShortcut = "focusOnShortcut"
@@ -224,6 +225,10 @@ final class AppSettings: ObservableObject {
     @Published var confirmPause: Bool {
         didSet { defaults.set(confirmPause, forKey: Key.confirmPause) }
     }
+    /// Ask "what will you get done?" before a focus session starts.
+    @Published var askIntention: Bool {
+        didSet { defaults.set(askIntention, forKey: Key.askIntention) }
+    }
 
     @Published var breakScreenMode: BreakScreenMode {
         didSet { defaults.set(breakScreenMode.rawValue, forKey: Key.breakScreen) }
@@ -266,6 +271,7 @@ final class AppSettings: ObservableObject {
             Key.autoFocus: false,
             Key.commitCycle: false,
             Key.confirmPause: true,
+            Key.askIntention: true,
             Key.focusMode: false,
             Key.focusModeBreaks: false,
             Key.focusOnShortcut: FocusModeController.defaultOnName,
@@ -320,6 +326,7 @@ final class AppSettings: ObservableObject {
         autoStartFocus = defaults.bool(forKey: Key.autoFocus)
         commitFullCycle = defaults.bool(forKey: Key.commitCycle)
         confirmPause = defaults.bool(forKey: Key.confirmPause)
+        askIntention = defaults.bool(forKey: Key.askIntention)
         focusModeEnabled = defaults.bool(forKey: Key.focusMode)
         focusModeDuringBreaks = defaults.bool(forKey: Key.focusModeBreaks)
         focusOnShortcut = defaults.string(forKey: Key.focusOnShortcut) ?? FocusModeController.defaultOnName
