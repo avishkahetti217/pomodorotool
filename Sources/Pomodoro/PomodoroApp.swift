@@ -20,6 +20,7 @@ final class AppState {
     let notepad: NotepadController
     let pauseConfirm: PauseConfirmController
     let intention: IntentionController
+    let intentionReview: IntentionReviewController
 
     private init() {
         settings = AppSettings()
@@ -39,7 +40,9 @@ final class AppState {
         pauseConfirm = PauseConfirmController(timer: timer, settings: settings, notepad: notepad)
         intention = IntentionController(timer: timer)
         timer.onPauseRequested = { [pauseConfirm] in pauseConfirm.ask() }
+        intentionReview = IntentionReviewController(stats: stats, timer: timer)
         timer.onIntentionRequested = { [intention] in intention.ask(startAfter: $0) }
+        timer.onIntentionReview = { [intentionReview] in intentionReview.show($0) }
         timer.onFocusCompleted = { [celebration] in celebration.show($0) }
     }
 }

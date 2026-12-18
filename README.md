@@ -4,10 +4,10 @@ A native macOS menu bar Pomodoro timer (SwiftUI, macOS 13+).
 
 ## Features
 - **Menu bar countdown** for focus sessions and breaks (icon changes per phase; pause icon when paused)
-- **Floating widget** (optional, Settings → Display): always-on-top card with countdown and controls; the whole card fills with the phase color as the session progresses. Drag it anywhere (position is remembered), snap it to a corner, and adjust its opacity. Choose Menu bar, Floating widget, or Both.
+- **Floating widget** (optional, Settings → Display): always-on-top card with countdown and controls; the whole card fills as the session progresses: calm indigo for focus, green for short breaks, blue for long breaks. Drag it anywhere (position is remembered), snap it to a corner, and adjust its opacity. Choose Menu bar, Floating widget, or Both.
 - **Configurable durations**: focus, short break, long break, and how many sessions before a long break (default 4)
 - **Sound + notification** at the end of every session (14 system sounds, preview, optional sound after breaks)
-- **Session intentions**: before each focus session, say what you'll get done by the end of it. When the session ends, the reward card asks whether you did it, and Statistics lists the last 7 days of intentions with their outcomes. You can turn this off in Settings → Timer → Automation.
+- **Session intentions**: before each focus session, say what you'll get done by the end of it. When the session ends, a centered window asks "Did you achieve your goal?" and stays until you answer, and Statistics lists the last 7 days of intentions with their outcomes. You can turn this off in Settings → Timer → Automation.
 - **Daily tracking**: pomodoros and focus minutes per day, 14-day chart, 7-day total, streak
 - **Focus blocking (optional)**: during a running focus session, hide or quit apps on a block list, or everything not on an allow list. Finder and System Settings are never blocked.
 - Auto-start breaks / next session, launch at login, `Space` to start/pause in the popover

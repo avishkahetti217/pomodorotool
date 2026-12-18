@@ -8,6 +8,14 @@ extension Phase {
         case .longBreak: return Color(red: 0.25, green: 0.48, blue: 0.85)
         }
     }
+
+    /// Calm indigo for focus progress. Red reads as urgency and stress when you stare at it for
+    /// 25 minutes; indigo is associated with concentration and depth, and stays distinct from
+    /// the break colors (green = rest, blue = long recharge).
+    static let focusFill = Color(red: 0.38, green: 0.36, blue: 0.86)
+
+    /// The accent used by the floating widget, whose whole card fills with it.
+    var widgetColor: Color { self == .focus ? Phase.focusFill : color }
 }
 
 /// The popover shown when clicking the menu bar item.
@@ -36,6 +44,10 @@ struct MenuContentView: View {
             }
             Divider()
             todaySummary
+            if !stats.todaySessions.isEmpty {
+                Divider()
+                todaysWins
+            }
             Divider()
             footer
         }
@@ -144,7 +156,7 @@ struct MenuContentView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "target")
-                    .foregroundStyle(Phase.focus.color)
+                    .foregroundStyle(Phase.focusFill)
                 Text(timer.hasIntention ? timer.intention : "Set an intention for this session…")
                     .foregroundStyle(timer.hasIntention ? Color.primary : Color.secondary)
                     .multilineTextAlignment(.leading)
@@ -157,7 +169,7 @@ struct MenuContentView: View {
             .font(.callout)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Phase.focus.color.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Phase.focusFill.opacity(0.1)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -229,6 +241,57 @@ struct MenuContentView: View {
         }
             if let goal = settings.activeDailyGoal {
                 goalProgress(count: today.pomodoros, goal: goal)
+            }
+        }
+    }
+
+    /// Every intention achieved today. Scrolls once the list gets long.
+    private var todaysWins: some View {
+        let today = stats.todaySessions
+        let wins = today.filter { $0.achieved == true }
+        let answered = today.filter { $0.achieved != nil }.count
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Today's wins", systemImage: "checkmark.seal.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Phase.shortBreak.color)
+                Spacer()
+                if answered > 0 {
+                    Text("\(wins.count) of \(answered) achieved")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            if wins.isEmpty {
+                Text("No goals achieved yet today. Your next session is a fresh shot.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                let list = VStack(alignment: .leading, spacing: 5) {
+                    ForEach(wins) { win in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Phase.shortBreak.color)
+                            Text(win.intention)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(win.date, format: .dateTime.hour().minute())
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if wins.count > 5 {
+                    ScrollView { list }.frame(height: 130)
+                } else {
+                    list
+                }
             }
         }
     }

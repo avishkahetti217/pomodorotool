@@ -76,6 +76,12 @@ final class StatsStore: ObservableObject {
         sessions.removeAll { $0.id == id }
     }
 
+    /// Today's sessions with intentions, oldest first.
+    var todaySessions: [SessionRecord] {
+        let start = Calendar.current.startOfDay(for: Date())
+        return sessions.filter { $0.date >= start }
+    }
+
     /// Sessions with intentions from the last `count` days, newest first.
     func recentSessions(days count: Int) -> [SessionRecord] {
         let cal = Calendar.current

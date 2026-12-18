@@ -278,7 +278,7 @@ struct FloatingWidgetView: View {
                 if m.isMini {
                     Image(systemName: timer.state == .paused ? "pause.circle.fill" : timer.phase.symbol)
                         .font(.system(size: m.labelFont, weight: .bold))
-                        .foregroundStyle(timer.phase.color)
+                        .foregroundStyle(timer.phase.widgetColor)
                     timeText
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -308,7 +308,7 @@ struct FloatingWidgetView: View {
                     Text(tip)
                 } icon: {
                     Image(systemName: timer.phase == .longBreak ? "figure.walk" : "leaf.fill")
-                        .foregroundStyle(timer.phase.color)
+                        .foregroundStyle(timer.phase.widgetColor)
                 }
                 .font(.system(size: m.labelFont + 1))
                 .foregroundStyle(.secondary)
@@ -359,7 +359,7 @@ struct FloatingWidgetView: View {
             }
         }
         .font(.system(size: m.labelFont, weight: .bold))
-        .foregroundStyle(timer.phase.color)
+        .foregroundStyle(timer.phase.widgetColor)
         .lineLimit(1)
     }
 
@@ -400,7 +400,7 @@ struct FloatingWidgetView: View {
                     .font(.system(size: m.playButton * 0.4, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: m.playButton, height: m.playButton)
-                    .background(Circle().fill(timer.phase.color))
+                    .background(Circle().fill(timer.phase.widgetColor))
             }
             .help(timer.primaryActionTitle)
         }
@@ -410,7 +410,7 @@ struct FloatingWidgetView: View {
 
     /// The whole card fills with the phase color, left to right, as the session runs.
     private var progressFill: some View {
-        let color = timer.phase.color
+        let color = timer.phase.widgetColor
         let strength = timer.state == .paused ? 0.6 : 1.0
         return GeometryReader { geo in
             let width = geo.size.width * timer.progress
@@ -439,7 +439,7 @@ struct FloatingWidgetView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "target")
-                    .foregroundStyle(timer.phase.color)
+                    .foregroundStyle(timer.phase.widgetColor)
                 Text(timer.hasIntention ? timer.intention : "Set an intention…")
                     .foregroundStyle(timer.hasIntention ? Color.primary : Color.secondary)
                     .lineLimit(2)
@@ -468,7 +468,7 @@ struct FloatingWidgetView: View {
         HStack(spacing: 3) {
             ForEach(0..<settings.sessionsBeforeLongBreak, id: \.self) { i in
                 Circle()
-                    .fill(i < timer.completedInCycle ? Phase.focus.color : Color.primary.opacity(0.18))
+                    .fill(i < timer.completedInCycle ? Phase.focusFill : Color.primary.opacity(0.18))
                     .frame(width: m.dot, height: m.dot)
             }
         }

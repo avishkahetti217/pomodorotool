@@ -71,6 +71,9 @@ final class PomodoroTimer: ObservableObject {
         settings.askIntention && phase == .focus && state == .idle && !hasIntention
     }
 
+    /// Called when a focus session that had an intention completes.
+    var onIntentionReview: ((IntentionReviewRequest) -> Void)?
+
     /// Called after a focus session completes (used for the reward card).
     var onFocusCompleted: ((Celebration) -> Void)?
 
@@ -381,7 +384,12 @@ final class PomodoroTimer: ObservableObject {
                           tip: visibleBreakTip,
                           goalReached: finished == .focus && settings.activeDailyGoal == stats.today.pomodoros)
 
-        if finished == .focus, settings.celebrateSessions {
+        if finished == .focus, let text = finishedIntention, let sessionID {
+            // The review replaces the reward card, so there's one clear question on screen.
+            onIntentionReview?(IntentionReviewRequest(intention: text, sessionID: sessionID,
+                                                      todayCount: stats.today.pomodoros,
+                                                      nextPhase: phase, nextMinutes: nextMinutes))
+        } else if finished == .focus, settings.celebrateSessions {
             let today = stats.today.pomodoros
             let best = stats.bestPreviousDay
             onFocusCompleted?(Celebration(
@@ -394,8 +402,6 @@ final class PomodoroTimer: ObservableObject {
                 tip: visibleBreakTip,
                 dailyGoal: settings.activeDailyGoal,
                 parkedNotes: AppState.shared.notes.open.count,
-                intention: finishedIntention,
-                sessionID: sessionID
             ))
         }
     }

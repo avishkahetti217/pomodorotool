@@ -84,7 +84,7 @@ struct IntentionPromptView: View {
             HStack(spacing: 10) {
                 Image(systemName: "target")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Phase.focus.color)
+                    .foregroundStyle(Phase.focusFill)
                 TextField("e.g. finish the login form validation", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 18))
@@ -101,7 +101,7 @@ struct IntentionPromptView: View {
         .padding(.vertical, 14)
         .frame(width: 520)
         .background(VisualEffectBackground(cornerRadius: 14))
-        .overlay(shape.strokeBorder(Phase.focus.color.opacity(0.35)))
+        .overlay(shape.strokeBorder(Phase.focusFill.opacity(0.35)))
         .clipShape(shape)
         .onAppear {
             DispatchQueue.main.async { focused = true }
@@ -109,47 +109,169 @@ struct IntentionPromptView: View {
     }
 }
 
-/// "Did you get it done?" shown on the reward card when the session had an intention.
-struct IntentionReview: View {
+/// What the end-of-session review needs.
+struct IntentionReviewRequest {
     let intention: String
-    let sessionID: UUID?
-    let onAnswered: () -> Void
+    let sessionID: UUID
+    let todayCount: Int
+    let nextPhase: Phase
+    let nextMinutes: Int
+}
+
+/// A centered, can't-miss "Did you achieve it?" window shown when a focus session with an
+/// intention ends. It stays until answered (Esc answers later), above the break screen too.
+@MainActor
+final class IntentionReviewController {
+    private let stats: StatsStore
+    private let timer: PomodoroTimer
+    private var panel: WidgetPanel?
+
+    init(stats: StatsStore, timer: PomodoroTimer) {
+        self.stats = stats
+        self.timer = timer
+    }
+
+    func show(_ request: IntentionReviewRequest) {
+        close()
+        let view = IntentionReviewView(
+            request: request,
+            onAnswer: { [weak self] achieved in self?.answer(achieved, request) },
+            onLater: { [weak self] in self?.close() }
+        )
+        let host = FirstMouseHostingView(rootView: view)
+        let size = host.fittingSize
+        host.frame = NSRect(origin: .zero, size: size)
+
+        let panel = WidgetPanel(size: size)
+        panel.contentView = host
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        panel.becomesKeyOnlyIfNeeded = false
+
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        if let area = screen?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2,
+                                         y: area.midY - size.height / 2 + area.height * 0.08))
+        }
+        self.panel = panel
+        panel.alphaValue = 0
+        panel.makeKeyAndOrderFront(nil)
+        panel.invalidateShadow()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.25
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    private func answer(_ achieved: Bool, _ request: IntentionReviewRequest) {
+        stats.setOutcome(achieved, for: request.sessionID)
+        // Not done: offer it again as the next session's intention.
+        if !achieved { timer.carriedIntention = request.intention }
+        // Let the confirmation show for a moment.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.close() }
+    }
+
+    private func close() {
+        guard let panel else { return }
+        self.panel = nil
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.2
+            panel.animator().alphaValue = 0
+        }, completionHandler: {
+            panel.orderOut(nil)
+        })
+    }
+}
+
+struct IntentionReviewView: View {
+    let request: IntentionReviewRequest
+    let onAnswer: (Bool) -> Void
+    let onLater: () -> Void
     @State private var answer: Bool?
+    @State private var appeared = false
+
+    private let doneColor = Phase.shortBreak.color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(intention).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "target").foregroundStyle(Phase.focus.color)
+        let shape = RoundedRectangle(cornerRadius: 20)
+        VStack(spacing: 18) {
+            VStack(spacing: 6) {
+                Text("Session complete")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                    .tracking(0.8)
+                Text("Did you achieve your goal?")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
             }
-            .font(.caption)
+
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "target")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Phase.focusFill)
+                Text(request.intention)
+                    .font(.system(size: 18, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Phase.focusFill.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Phase.focusFill.opacity(0.35)))
 
             if let answer {
-                Text(answer ? "Nice, logged as done ✓" : "Logged. Carry it into the next one.")
-                    .font(.caption)
-                    .foregroundStyle(answer ? Phase.shortBreak.color : .secondary)
+                Label(answer ? "Logged as achieved. Well done!" : "Logged. It'll be suggested for your next session.",
+                      systemImage: answer ? "checkmark.seal.fill" : "arrow.uturn.forward.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(answer ? doneColor : .secondary)
+                    .frame(height: 44)
+                    .transition(.opacity)
             } else {
-                HStack(spacing: 6) {
-                    Text("Got it done?").font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    Button("Not quite") { record(false) }
-                    Button("Yes") { record(true) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Phase.shortBreak.color)
+                HStack(spacing: 12) {
+                    Button { record(false) } label: {
+                        Label("Not yet", systemImage: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .keyboardShortcut("n", modifiers: [])
+
+                    Button { record(true) } label: {
+                        Label("Yes, achieved", systemImage: "checkmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(doneColor)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .controlSize(.small)
+                .controlSize(.large)
             }
+
+            HStack {
+                Text("\(request.todayCount) \(request.todayCount == 1 ? "pomodoro" : "pomodoros") today · \(request.nextMinutes)-min \(request.nextPhase == .longBreak ? "long break" : request.nextPhase.isBreak ? "break" : "session") next")
+                Spacer()
+                if answer == nil {
+                    Text("↩ yes · N not yet · esc later")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .frame(width: 460)
+        .background(VisualEffectBackground(cornerRadius: 20))
+        .overlay(shape.strokeBorder(Phase.focusFill.opacity(0.45), lineWidth: 1.5))
+        .clipShape(shape)
+        .scaleEffect(appeared ? 1 : 0.94)
+        .onExitCommand(perform: onLater)
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { appeared = true }
         }
     }
 
     private func record(_ achieved: Bool) {
-        if let sessionID { AppState.shared.stats.setOutcome(achieved, for: sessionID) }
-        withAnimation { answer = achieved }
-        if !achieved {
-            // Prefill it in the next session's prompt.
-            AppState.shared.timer.carriedIntention = intention
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: onAnswered)
+        guard answer == nil else { return }
+        withAnimation(.easeOut(duration: 0.2)) { answer = achieved }
+        onAnswer(achieved)
     }
 }
